@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAMS OPENCODE COUNTER</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --txt:#e6edf3; --mut:#8b949e; --acc:#2ea043; --red:#da3633; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--txt);
+         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding:20px; }
+  .card { width:100%; max-width:440px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:32px 24px; text-align:center; }
+  h1 { font-size:18px; letter-spacing:3px; color:var(--mut); }
+  #count { font-size:96px; font-weight:700; margin:24px 0; font-variant-numeric:tabular-nums; user-select:none; }
+  .row { display:flex; gap:12px; }
+  button { flex:1; font:inherit; font-size:20px; padding:16px; border-radius:8px; border:1px solid var(--line); background:#21262d; color:var(--txt); cursor:pointer; }
+  button:active { transform:scale(.97); }
+  #plus { background:var(--acc); border-color:var(--acc); font-size:28px; }
+  #reset { margin-top:20px; width:100%; font-size:14px; color:var(--mut); background:transparent; }
+  #resetBox { display:none; margin-top:12px; }
+  #resetBox input { width:100%; font:inherit; font-size:16px; padding:12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--txt); margin-bottom:8px; }
+  #confirm { width:100%; background:var(--red); border-color:var(--red); font-size:16px; }
+  #msg { margin-top:10px; font-size:13px; min-height:16px; color:var(--mut); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>NAMS OPENCODE COUNTER</h1>
+  <div id="count">0</div>
+  <div class="row">
+    <button id="minus" aria-label="Diminuir">−1</button>
+    <button id="plus" aria-label="Aumentar">+1</button>
+  </div>
+  <button id="reset">Resetar</button>
+  <div id="resetBox">
+    <input id="pw" type="password" placeholder="Senha" autocomplete="off">
+    <button id="confirm">Confirmar reset</button>
+  </div>
+  <div id="msg"></div>
+</div>
+<script>
+  const KEY = 'nams_opencode_counter';
+  const SALT = 'c02ae66b3e8afe1a0e87d11eb71b3e0e';
+  const HASH = '3e9d7316691ff07e5ad95b4af9e2bbe0ce375737315db7a4574165392648dbfe';
+  const $ = id => document.getElementById(id);
+
+  function load() { try { return parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) { return 0; } }
+  function save(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
+
+  let count = load();
+  const render = () => { $('count').textContent = count; };
+  render();
+
+  $('plus').onclick = () => { count++; save(count); render(); };
+  $('minus').onclick = () => { if (count > 0) { count--; save(count); render(); } };
+  $('reset').onclick = () => {
+    const box = $('resetBox');
+    box.style.display = box.style.display === 'block' ? 'none' : 'block';
+    $('msg').textContent = '';
+    if (box.style.display === 'block') $('pw').focus();
+  };
+
+  async function sha256(text) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function tryReset() {
+    const h = await sha256(SALT + $('pw').value);
+    $('pw').value = '';
+    if (h === HASH) {
+      count = 0; save(count); render();
+      $('resetBox').style.display = 'none';
+      $('msg').textContent = 'Contador zerado.';
+    } else {
+      $('msg').textContent = 'Senha incorreta.';
+    }
+  }
+  $('confirm').onclick = tryReset;
+  $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') tryReset(); });
+</script>
+</body>
+</html>
