@@ -1,83 +1,95 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NAMS OPENCODE COUNTER</title>
-<style>
-  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --txt:#e6edf3; --mut:#8b949e; --acc:#2ea043; --red:#da3633; }
-  * { box-sizing:border-box; margin:0; padding:0; }
-  body { min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--txt);
-         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding:20px; }
-  .card { width:100%; max-width:440px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:32px 24px; text-align:center; }
-  h1 { font-size:18px; letter-spacing:3px; color:var(--mut); }
-  #count { font-size:96px; font-weight:700; margin:24px 0; font-variant-numeric:tabular-nums; user-select:none; }
-  .row { display:flex; gap:12px; }
-  button { flex:1; font:inherit; font-size:20px; padding:16px; border-radius:8px; border:1px solid var(--line); background:#21262d; color:var(--txt); cursor:pointer; }
-  button:active { transform:scale(.97); }
-  #plus { background:var(--acc); border-color:var(--acc); font-size:28px; }
-  #reset { margin-top:20px; width:100%; font-size:14px; color:var(--mut); background:transparent; }
-  #resetBox { display:none; margin-top:12px; }
-  #resetBox input { width:100%; font:inherit; font-size:16px; padding:12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--txt); margin-bottom:8px; }
-  #confirm { width:100%; background:var(--red); border-color:var(--red); font-size:16px; }
-  #msg { margin-top:10px; font-size:13px; min-height:16px; color:var(--mut); }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NAMS OPENCODE COUNTER</title>
+  <style>
+    body { background: #0a0a0c; color: #e0e0e0; font-family: monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
+    h1 { font-size: 1.5rem; letter-spacing: 2px; margin-bottom: 2rem; color: #888; text-align: center; }
+    #count { font-size: 6rem; font-weight: bold; margin: 2rem 0; color: #fff; }
+    button { background: #1a1a1f; color: #fff; border: 1px solid #333; padding: 15px 40px; font-family: monospace; font-size: 1.2rem; cursor: pointer; border-radius: 4px; transition: 0.2s; }
+    button:hover { background: #fff; color: #000; }
+    #reset-trigger { background: none; border: none; color: #444; font-size: 0.8rem; margin-top: 3rem; text-decoration: underline; padding: 5px; }
+    #reset-trigger:hover { color: #888; }
+    #admin-panel { display: none; margin-top: 1.5rem; flex-direction: column; gap: 10px; width: 100%; max-width: 250px; }
+    input { background: #121214; border: 1px solid #333; color: #fff; padding: 10px; font-family: monospace; border-radius: 4px; }
+    #msg { margin-top: 1.5rem; font-size: 0.9rem; min-height: 1.2em; text-align: center; }
+  </style>
 </head>
 <body>
-<div class="card">
+
   <h1>NAMS OPENCODE COUNTER</h1>
-  <div id="count">0</div>
-  <div class="row">
-    <button id="minus" aria-label="Diminuir">−1</button>
-    <button id="plus" aria-label="Aumentar">+1</button>
+  <div id="count">...</div>
+  <button id="btn-increment">+1</button>
+  
+  <button id="reset-trigger">Reset Counter</button>
+  <div id="admin-panel">
+    <input type="email" id="email" placeholder="Email">
+    <input type="password" id="password" placeholder="Password">
+    <button id="btn-confirm-reset" style="font-size: 1rem; padding: 10px;">Confirm reset</button>
   </div>
-  <button id="reset">Resetar</button>
-  <div id="resetBox">
-    <input id="pw" type="password" placeholder="Senha" autocomplete="off">
-    <button id="confirm">Confirmar reset</button>
-  </div>
+  
   <div id="msg"></div>
-</div>
-<script>
-  const KEY = 'nams_opencode_counter';
-  const SALT = 'c02ae66b3e8afe1a0e87d11eb71b3e0e';
-  const HASH = '3e9d7316691ff07e5ad95b4af9e2bbe0ce375737315db7a4574165392648dbfe';
-  const $ = id => document.getElementById(id);
 
-  function load() { try { return parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) { return 0; } }
-  function save(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getDatabase, ref, onValue, runTransaction, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { getAuth, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
-  let count = load();
-  const render = () => { $('count').textContent = count; };
-  render();
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_AUTH_DOMAIN",
+      databaseURL: "YOUR_DATABASE_URL",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_STORAGE_BUCKET",
+      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
 
-  $('plus').onclick = () => { count++; save(count); render(); };
-  $('minus').onclick = () => { if (count > 0) { count--; save(count); render(); } };
-  $('reset').onclick = () => {
-    const box = $('resetBox');
-    box.style.display = box.style.display === 'block' ? 'none' : 'block';
-    $('msg').textContent = '';
-    if (box.style.display === 'block') $('pw').focus();
-  };
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const auth = getAuth(app);
+    const counterRef = ref(db, "counter");
 
-  async function sha256(text) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-  }
+    const countEl = document.getElementById("count");
+    const msgEl = document.getElementById("msg");
 
-  async function tryReset() {
-    const h = await sha256(SALT + $('pw').value);
-    $('pw').value = '';
-    if (h === HASH) {
-      count = 0; save(count); render();
-      $('resetBox').style.display = 'none';
-      $('msg').textContent = 'Contador zerado.';
-    } else {
-      $('msg').textContent = 'Senha incorreta.';
-    }
-  }
-  $('confirm').onclick = tryReset;
-  $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') tryReset(); });
-</script>
+    onValue(counterRef, (snapshot) => {
+      countEl.textContent = snapshot.val() !== null ? snapshot.val() : 0;
+    }, () => {
+      msgEl.textContent = "Connection error.";
+    });
+
+    document.getElementById("btn-increment").onclick = () => {
+      msgEl.textContent = "";
+      runTransaction(counterRef, (current) => (current || 0) + 1)
+        .catch(() => { msgEl.textContent = "Connection error."; });
+    };
+
+    document.getElementById("reset-trigger").onclick = () => {
+      document.getElementById("admin-panel").style.display = "flex";
+    };
+
+    document.getElementById("btn-confirm-reset").onclick = async () => {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      msgEl.textContent = "";
+
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        await set(counterRef, 0);
+        msgEl.textContent = "Counter reset.";
+        document.getElementById("admin-panel").style.display = "none";
+        document.getElementById("email").value = "";
+        document.getElementById("password").value = "";
+      } catch (err) {
+        const badLogin = ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email", "auth/missing-password"];
+        msgEl.textContent = badLogin.includes(err.code) ? "Wrong password." : (err.code === "PERMISSION_DENIED" || /permission/i.test(err.message) ? "Not authorized." : "Connection error.");
+      } finally {
+        if (auth.currentUser) await signOut(auth).catch(() => {});
+      }
+    };
+  </script>
 </body>
 </html>
